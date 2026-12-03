@@ -1,53 +1,79 @@
 package com.example.copycatschematicfix.mixin;
 
-import com.example.copycatschematicfix.CopycatSchematicFix;
 import com.simibubi.create.content.contraptions.StructureTransform;
-import com.simibubi.create.api.contraption.transformable.MovedBlockTransformerRegistries;
-import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.level.block.Mirror;
+import net.minecraft.world.level.block.Rotation;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.DirectionProperty;
+import net.minecraft.world.level.block.state.properties.Property;
+import net.minecraft.core.Direction.Axis;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
+import java.util.Locale;
+
+/**
+ * Repairs the OUTER Copycat BlockState after Create applies a StructureTransform.
+ * Create can delegate TransformableBlock states to a custom transformer before
+ * reaching vanilla BlockState.mirror(); some Copycat transformers leave directional
+ * state properties unmirrored. This hook only corrects those properties.
+ */
 @Mixin(value = StructureTransform.class, remap = false)
 public abstract class StructureTransformMixin {
-    @Inject(method = "apply(Lnet/minecraft/world/level/block/entity/BlockEntity;)V", at = @At("TAIL"), remap = false)
-    private void copycatSchematicFix$transformAddonMaterial(BlockEntity blockEntity, CallbackInfo ci) {
-        if (blockEntity == null || blockEntity.isRemoved()) return;
+    @Shadow(remap = false) public Mirror mirror;
+    @Shadow(remap = false) public Rotation rotation;
+    @Shadow(remap = false) public Axis rotationAxis;
 
-        // Create and Copycats+ already implement the official transformation contract.
-        // Never run the fallback on those BEs, otherwise their material would be transformed twice.
-        if (implementsCreateTransformable(blockEntity)) return;
-        if (MovedBlockTransformerRegistries.BLOCK_ENTITY_TRANSFORMERS.get(blockEntity.getType()) != null) return;
-        if (!looksLikeCopycat(blockEntity)) return;
+    @Inject(
+        method = "apply(Lnet/minecraft/world/level/block/state/BlockState;)Lnet/minecraft/world/level/block/state/BlockState;",
+        at = @At("RETURN"), cancellable = true, remap = false
+    )
+    private void copycatSchematicFix$correctMirroredOuterState(
+        BlockState original, CallbackInfoReturnable<BlockState> cir
+    ) {
+        if (original == null || mirror == null || mirror == Mirror.NONE || !isCopycatBlock(original))
+            return;
 
-        try {
-            CopycatMaterialAccess.transform(blockEntity, (StructureTransform) (Object) this);
-        } catch (Throwable error) {
-            CopycatSchematicFix.LOGGER.warn("Could not transform addon copycat material for {}. The block itself was left untouched.",
-                    blockEntity.getType(), error);
-        }
-    }
+        BlockState transformed = cir.getReturnValue();
+        if (transformed == null)
+            return;
 
-    private static boolean implementsCreateTransformable(BlockEntity be) {
-        for (Class<?> type : be.getClass().getInterfaces()) {
-            if (type.getName().equals("com.simibubi.create.api.contraption.transformable.TransformableBlockEntity")) return true;
-        }
-        for (Class<?> type = be.getClass().getSuperclass(); type != null; type = type.getSuperclass()) {
-            for (Class<?> iface : type.getInterfaces()) {
-                if (iface.getName().equals("com.simibubi.create.api.contraption.transformable.TransformableBlockEntity")) return true;
+        // Keep all non-directional properties exactly as returned by Create.
+        for (Property<?> property : original.getProperties()) {
+            if (!(property instanceof DirectionProperty directionProperty)
+                || !transformed.hasProperty(directionProperty))
+                continue;
+
+            Direction expected = mirror.mirror(original.getValue(directionProperty));
+            // Create applies mirror first, then the StructureTransform rotation.
+            if (rotation != null && rotationAxis != null) {
+                for (int i = 0; i < rotation.ordinal(); i++)
+                    expected = expected.getClockWise(rotationAxis);
             }
+
+            if (transformed.getValue(directionProperty) != expected)
+                transformed = setDirection(transformed, directionProperty, expected);
         }
-        return false;
+        cir.setReturnValue(transformed);
     }
 
-    private static boolean looksLikeCopycat(BlockEntity be) {
-        String className = be.getClass().getName().toLowerCase(java.util.Locale.ROOT);
-        String typeName = String.valueOf(be.getType()).toLowerCase(java.util.Locale.ROOT);
-        String blockName = String.valueOf(net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(be.getBlockState().getBlock()))
-                .toLowerCase(java.util.Locale.ROOT);
-        return className.contains("copycat") || className.contains("copy_cat")
-                || typeName.contains("copycat") || typeName.contains("copy_cat")
-                || blockName.contains("copycat") || blockName.contains("copy_cat");
+    private static boolean isCopycatBlock(BlockState state) {
+        ResourceLocation id = BuiltInRegistries.BLOCK.getKey(state.getBlock());
+        String namespace = id == null ? "" : id.getNamespace().toLowerCase(Locale.ROOT);
+        String path = id == null ? "" : id.getPath().toLowerCase(Locale.ROOT);
+        String className = state.getBlock().getClass().getName().toLowerCase(Locale.ROOT);
+        return namespace.contains("copycat") || path.contains("copycat") || path.contains("copy_cat")
+            || className.contains("copycat") || className.contains("copy_cat");
+    }
+
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    private static BlockState setDirection(BlockState state, DirectionProperty property, Direction value) {
+        return state.setValue((Property) property, value);
     }
 }

@@ -6,7 +6,6 @@ plugins {
 version = mod_version
 group = 'com.example.copycatschematicfix'
 base { archivesName = mod_id }
-
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
 repositories {
@@ -40,6 +39,4 @@ processResources {
     filesMatching('META-INF/neoforge.mods.toml') { expand props }
 }
 
-jar {
-    manifest.attributes(['MixinConfigs': 'copycat_schematic_fix.mixins.json'])
-}
+jar { manifest.attributes(['MixinConfigs': 'copycat_schematic_fix.mixins.json']) }

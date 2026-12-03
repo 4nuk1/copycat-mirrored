@@ -9,7 +9,7 @@ config = "copycat_schematic_fix.mixins.json"
 modId = "${mod_id}"
 version = "${mod_version}"
 displayName = "Copycat Schematic Fix"
-description = '''Fixes orientation of copycat block materials when Create schematics are mirrored or rotated.'''
+description = '''Fixes mirrored directional properties of Copycat block states during Create schematic transforms.'''
 
 [[dependencies.${mod_id}]]
 modId = "neoforge"

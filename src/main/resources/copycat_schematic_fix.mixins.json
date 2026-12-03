@@ -1,13 +1,9 @@
 {
   "required": true,
-  "minVersion": "0.8",
+  "minVersion": "0.8.5",
   "package": "com.example.copycatschematicfix.mixin",
   "compatibilityLevel": "JAVA_21",
   "refmap": "copycat_schematic_fix.refmap.json",
-  "mixins": [
-    "StructureTransformMixin"
-  ],
-  "injectors": {
-    "defaultRequire": 1
-  }
+  "mixins": ["StructureTransformMixin"],
+  "injectors": { "defaultRequire": 1 }
 }

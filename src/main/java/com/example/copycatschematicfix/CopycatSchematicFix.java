@@ -10,6 +10,6 @@ public final class CopycatSchematicFix {
     public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
 
     public CopycatSchematicFix() {
-        LOGGER.info("Copycat Schematic Fix loaded. Create schematic transforms will be checked for addon copycat materials.");
+        LOGGER.info("Copycat Schematic Fix 1.1.0 loaded.");
     }
 }
